@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7ff">
-  <title>Trening ortografii – Ż/RZ i U/Ó</title>
+  <title>Ćwiczenia – Ortografia, Zegar i Angielski</title>
   <style>
     :root{font-family:ui-rounded,'Segoe UI',system-ui,sans-serif;color:#24304f;background:#f5f7ff}
     *{box-sizing:border-box}
@@ -135,6 +135,50 @@
   color: #b85032;
 }
 
+
+/* Tryb angielskiego */
+.mode-switch button { min-width: 0; }
+.english-wrap { text-align: center; padding: 26px 0 8px; }
+.english-question {
+  font-size: clamp(24px, 5vw, 37px);
+  font-weight: 850;
+  color: #202b4e;
+  margin: 20px 0 27px;
+  overflow-wrap: anywhere;
+}
+.english-wrap label {
+  display: block;
+  margin-bottom: 12px;
+  color: #47516f;
+  font-weight: 700;
+}
+.english-input {
+  width: 100%;
+  padding: 15px;
+  font: inherit;
+  font-size: 19px;
+  border: 2px solid #b7c0e3;
+  border-radius: 14px;
+  color: #26345a;
+}
+.english-feedback {
+  min-height: 65px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.english-feedback.correct { color: #14855f; }
+.english-feedback.wrong { color: #b85032; }
+#english-review { grid-template-columns: 1fr; }
+#english-review li { font-size: 15px; line-height: 1.5; }
+@media (max-width: 400px) {
+  .mode-switch { gap: 5px; }
+  .mode-switch button { padding: 12px 4px; font-size: 13px; }
+}
+
   </style>
 </head>
 <body>
@@ -145,6 +189,8 @@
           aria-pressed="true">✏️ Ortografia</button>
   <button type="button" id="mode-clock"
           aria-pressed="false">🕒 Zegar</button>
+  <button type="button" id="mode-english"
+          aria-pressed="false">🇬🇧 Angielski</button>
 </nav>
 
     <header class="heading">
@@ -285,6 +331,39 @@
 
   </div>
 
+</section>
+
+
+<section class="board hidden" id="english-board"
+         aria-label="Ćwiczenia z angielskiego">
+  <div id="english-game">
+    <div class="topline">
+      <strong id="english-counter">Pytanie 1 z 10</strong>
+      <span class="stat" id="english-score">✓ 0 poprawnych</span>
+    </div>
+    <div class="progress">
+      <div class="progress-fill" id="english-progress"></div>
+    </div>
+    <div class="english-wrap">
+      <p class="prompt">Przetłumacz:</p>
+      <div id="english-question" class="english-question"></div>
+      <label for="english-answer">Wpisz tłumaczenie:</label>
+      <input id="english-answer" class="english-input" type="text"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div id="english-feedback" class="english-feedback"
+           role="status" aria-live="polite"></div>
+      <button type="button" id="english-check" class="next">Sprawdź</button>
+      <button type="button" id="english-next" class="next hidden">Następne pytanie →</button>
+    </div>
+  </div>
+  <div id="english-end" class="end hidden">
+    <h2>Koniec rundy!</h2>
+    <div class="result" id="english-final-score"></div>
+    <h3>Odpowiedzi z tej rundy</h3>
+    <ol id="english-review" class="review-list"></ol>
+    <p class="review-note">Na czerwono: błędne odpowiedzi.</p>
+    <button type="button" id="english-restart" class="restart">Zagraj jeszcze raz ↻</button>
+  </div>
 </section>
 
   </main>
@@ -564,7 +643,10 @@ function start() {
       el('next').addEventListener('click',advance);
       el('restart').addEventListener('click',start);
       document.addEventListener('keydown',(event)=>{
-  if (!el('clock-board').classList.contains('hidden')) return;
+  if (
+    !el('clock-board').classList.contains('hidden') ||
+    !el('english-board').classList.contains('hidden')
+  ) return;
         if(event.altKey||event.ctrlKey||event.metaKey||event.repeat)return;
         if(el('end').classList.contains('hidden')){
           if(!answered&&event.key==='ArrowLeft'){event.preventDefault();choose(el('choose-z').dataset.type);}
@@ -743,45 +825,203 @@ function nextClock() {
   });
 }
 
-// Przełączanie między ortografią a zegarem
-function switchMode(clock) {
-  document.querySelector('.heading')
-    .classList.toggle('hidden', clock);
+// ===== ANGIELSKI: słownictwo i zdania =====
+const englishFoods = [
+  { pl: 'mleko', en: 'milk',
+    like: ['mleko'], dislike: ['mleka'] },
+  { pl: 'zupa', en: 'soup',
+    like: ['zupę'], dislike: ['zupy'] },
+  { pl: 'spaghetti', en: 'spaghetti',
+    like: ['spaghetti'], dislike: ['spaghetti'] },
+  { pl: 'ryż', en: 'rice',
+    like: ['ryż'], dislike: ['ryżu'] },
+  { pl: 'kurczak', en: 'chicken',
+    like: ['kurczaka'], dislike: ['kurczaka'] },
+  { pl: 'sałatka', en: 'salad',
+    like: ['sałatkę'], dislike: ['sałatki'] },
+  { pl: 'ryba', en: 'fish',
+    like: ['ryby', 'rybę'], dislike: ['ryb', 'ryby'] },
+  { pl: 'chleb', en: 'bread',
+    like: ['chleb'], dislike: ['chleba'] }
+];
 
-  document.querySelector('.board')
-    .classList.toggle('hidden', clock);
+let englishRound = [];
+let englishIndex = 0;
+let englishScore = 0;
+let englishAnswered = false;
+let englishStarted = false;
 
+function englishSentence(food, kind) {
+  if (kind === 'ask') {
+    return {
+      prompt: `Do you like ${food.en}?`,
+      answer: `Czy lubisz ${food.like[0]}?`,
+      accepted: food.like.flatMap(x => [
+        `Czy lubisz ${x}`,
+        `Lubisz ${x}`
+      ])
+    };
+  }
+  if (kind === 'yes') {
+    return {
+      prompt: `Yes, I like ${food.en}.`,
+      answer: `Tak, lubię ${food.like[0]}.`,
+      accepted: food.like.map(x => `Tak, lubię ${x}`)
+    };
+  }
+  return {
+    prompt: `No, I don't like ${food.en}.`,
+    answer: `Nie, nie lubię ${food.dislike[0]}.`,
+    accepted: food.dislike.flatMap(x => [
+      `Nie, nie lubię ${x}`,
+      `Nie lubię ${x}`
+    ])
+  };
+}
+
+// Każda runda: cztery słowa PL → EN i sześć zdań EN → PL.
+function startEnglish() {
+  const vocab = englishFoods.map(food => ({
+    prompt: food.pl,
+    answer: food.en,
+    accepted: [food.en]
+  }));
+  const sentences = englishFoods.flatMap(food =>
+    ['ask', 'yes', 'no'].map(kind => englishSentence(food, kind))
+  );
+  englishRound = shuffle([
+    ...shuffle(vocab).slice(0, 4),
+    ...shuffle(sentences).slice(0, 6)
+  ]);
+  englishIndex = 0;
+  englishScore = 0;
+  el('english-game').classList.remove('hidden');
+  el('english-end').classList.add('hidden');
+  showEnglish();
+}
+
+function showEnglish() {
+  englishAnswered = false;
+  const q = englishRound[englishIndex];
+  el('english-counter').textContent = `Pytanie ${englishIndex + 1} z 10`;
+  el('english-score').textContent = `✓ ${englishScore} poprawnych`;
+  el('english-progress').style.width = `${englishIndex * 10}%`;
+  el('english-question').textContent = q.prompt;
+  el('english-answer').value = '';
+  el('english-answer').disabled = false;
+  el('english-feedback').textContent = '';
+  el('english-feedback').className = 'english-feedback';
+  el('english-check').classList.remove('hidden');
+  el('english-next').classList.add('hidden');
+  el('english-answer').focus({preventScroll: true});
+}
+
+function normalizeEnglishAnswer(value) {
+  return value.toLocaleLowerCase('pl-PL')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/[.,!?;:]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function checkEnglish() {
+  if (englishAnswered) return;
+  const input = el('english-answer').value.trim();
+  if (!input) {
+    el('english-feedback').textContent = 'Wpisz odpowiedź.';
+    return;
+  }
+  const q = englishRound[englishIndex];
+  const correct = q.accepted.some(x =>
+    normalizeEnglishAnswer(x) === normalizeEnglishAnswer(input)
+  );
+  q.correct = correct;
+  if (correct) englishScore++;
+  englishAnswered = true;
+  el('english-feedback').textContent = correct
+    ? '✓ Brawo!'
+    : `✗ Poprawnie: ${q.answer}`;
+  el('english-feedback').className =
+    `english-feedback ${correct ? 'correct' : 'wrong'}`;
+  el('english-score').textContent = `✓ ${englishScore} poprawnych`;
+  el('english-progress').style.width = `${(englishIndex + 1) * 10}%`;
+  el('english-answer').disabled = true;
+  el('english-check').classList.add('hidden');
+  el('english-next').textContent = englishIndex === 9
+    ? 'Zobacz wynik →' : 'Następne pytanie →';
+  el('english-next').classList.remove('hidden');
+  el('english-next').focus({preventScroll: true});
+}
+
+function nextEnglish() {
+  if (!englishAnswered) return;
+  if (++englishIndex < 10) {
+    showEnglish();
+    return;
+  }
+  el('english-game').classList.add('hidden');
+  el('english-end').classList.remove('hidden');
+  el('english-final-score').textContent = `${englishScore}/10`;
+  const list = el('english-review');
+  list.replaceChildren();
+  englishRound.forEach(q => {
+    const item = document.createElement('li');
+    if (!q.correct) item.classList.add('wrong');
+    item.textContent = `${q.correct ? '✓' : '✗'} ${q.prompt} → ${q.answer}`;
+    list.appendChild(item);
+  });
+}
+
+// Przełączanie między trzema trybami
+function switchMode(mode) {
+  const orth = mode === 'orth';
+  const clock = mode === 'clock';
+  const english = mode === 'english';
+
+  document.querySelector('.heading').classList.toggle('hidden', !orth);
+  document.querySelector('.board').classList.toggle('hidden', !orth);
   el('clock-board').classList.toggle('hidden', !clock);
+  el('english-board').classList.toggle('hidden', !english);
 
-  el('mode-orth').classList.toggle('active', !clock);
-  el('mode-clock').classList.toggle('active', clock);
-
-  el('mode-orth').setAttribute(
-    'aria-pressed', String(!clock)
-  );
-
-  el('mode-clock').setAttribute(
-    'aria-pressed', String(clock)
-  );
+  for (const [id, active] of [
+    ['mode-orth', orth],
+    ['mode-clock', clock],
+    ['mode-english', english]
+  ]) {
+    el(id).classList.toggle('active', active);
+    el(id).setAttribute('aria-pressed', String(active));
+  }
 
   if (clock && !clockStarted) {
     clockStarted = true;
     startClock();
   }
+  if (english && !englishStarted) {
+    englishStarted = true;
+    startEnglish();
+  }
 }
 
-// Obsługa przycisków
-el('mode-orth').addEventListener(
-  'click', () => switchMode(false)
-);
-
-el('mode-clock').addEventListener(
-  'click', () => switchMode(true)
-);
+el('mode-orth').addEventListener('click', () => switchMode('orth'));
+el('mode-clock').addEventListener('click', () => switchMode('clock'));
+el('mode-english').addEventListener('click', () => switchMode('english'));
 
 el('clock-check').addEventListener('click', checkClock);
 el('clock-next').addEventListener('click', nextClock);
 el('clock-restart').addEventListener('click', startClock);
+
+el('english-check').addEventListener('click', checkEnglish);
+el('english-next').addEventListener('click', nextEnglish);
+el('english-restart').addEventListener('click', startEnglish);
+el('english-answer').addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!englishAnswered) checkEnglish();
+  }
+});
 
 // Enter sprawdza wpisaną godzinę
 el('clock-answer').addEventListener('keydown', event => {
